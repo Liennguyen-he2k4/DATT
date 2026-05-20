@@ -80,13 +80,13 @@ class ReviewProvider extends ChangeNotifier {
       error = null;
       notifyListeners();
 
-      // Upload ảnh lên Firebase Storage
+      // Encode ảnh thành base64 để lưu trực tiếp vào Firestore
       List<String> imageUrls = [];
       if (images.isNotEmpty) {
         try {
-          imageUrls = await _repository.uploadImages(images);
+          imageUrls = _repository.encodeImages(images);
         } catch (_) {
-          // Nếu upload ảnh thất bại, vẫn tiếp tục gửi review không kèm ảnh
+          // Nếu encode ảnh thất bại, vẫn tiếp tục gửi review không kèm ảnh
         }
       }
 

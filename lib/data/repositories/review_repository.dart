@@ -1,7 +1,6 @@
-import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -9,28 +8,16 @@ import '../models/review_model.dart';
 
 class ReviewRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseStorage _storage = FirebaseStorage.instance;
   final Uuid _uuid = const Uuid();
 
-  /// Upload ảnh lên Firebase Storage bucket "reviews/"
-  Future<List<String>> uploadImages(
-      List<(String name, List<int> bytes)> images) async {
-    final List<String> urls = [];
-
+  /// Upload ảnh review — lưu base64 trực tiếp vào document review
+  /// Trả về list base64 strings (dùng làm imageUrls tạm)
+  List<String> encodeImages(List<(String name, List<int> bytes)> images) {
+    final List<String> base64List = [];
     for (final (name, bytes) in images) {
-      final fileName = '${_uuid.v4()}_$name';
-      final ref = _storage.ref().child('reviews/$fileName');
-
-      final uploadTask = await ref.putData(
-        Uint8List.fromList(bytes),
-        SettableMetadata(contentType: 'image/jpeg'),
-      );
-
-      final url = await uploadTask.ref.getDownloadURL();
-      urls.add(url);
+      base64List.add(base64Encode(bytes));
     }
-
-    return urls;
+    return base64List;
   }
 
   /// Lưu review vào Firestore collection "reviews"

@@ -147,10 +147,10 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                             CircleAvatar(
                               radius: 66,
                               backgroundColor: surfaceVariant,
-                              backgroundImage: auth.photoUrl.isNotEmpty
-                                  ? NetworkImage(auth.photoUrl)
+                              backgroundImage: auth.hasAvatar
+                                  ? MemoryImage(auth.avatarBytes!)
                                   : null,
-                              child: auth.photoUrl.isEmpty
+                              child: !auth.hasAvatar
                                   ? const Icon(
                                 Icons.person,
                                 size: 64,

@@ -170,10 +170,10 @@ class ProfileScreen extends StatelessWidget {
                   CircleAvatar(
                     radius: 54,
                     backgroundColor: surfaceVariant,
-                    backgroundImage: auth.photoUrl.isNotEmpty
-                        ? NetworkImage(auth.photoUrl)
+                    backgroundImage: auth.hasAvatar
+                        ? MemoryImage(auth.avatarBytes!)
                         : null,
-                    child: auth.photoUrl.isEmpty
+                    child: !auth.hasAvatar
                         ? const Icon(Icons.person, size: 52, color: primary)
                         : null,
                   ),

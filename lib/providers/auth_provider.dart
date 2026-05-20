@@ -1,23 +1,37 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 import '../data/repositories/user_repository.dart';
 
 class AuthProvider extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseStorage _storage = FirebaseStorage.instance;
   final UserRepository _userRepo = UserRepository();
 
   User? user;
   bool isLoading = true;
   String? error;
 
+  /// Ảnh đại diện dạng base64 (lưu trên Firestore)
+  String? _avatarBase64;
+  Uint8List? _avatarBytes;
+
+  /// Getter: bytes ảnh đại diện để hiển thị bằng MemoryImage
+  Uint8List? get avatarBytes => _avatarBytes;
+
+  /// Getter: kiểm tra có avatar hay không
+  bool get hasAvatar => _avatarBytes != null && _avatarBytes!.isNotEmpty;
+
   AuthProvider() {
     // Lấy user hiện tại ngay khi khởi động
     user = _auth.currentUser;
     isLoading = false;
+
+    // Load avatar nếu đã đăng nhập
+    if (user != null) {
+      _loadAvatar();
+    }
 
     // Lắng nghe thay đổi trạng thái auth realtime
     _auth.authStateChanges().listen((User? firebaseUser) async {
@@ -25,10 +39,28 @@ class AuthProvider extends ChangeNotifier {
       if (user != null) {
         // Tự động tạo document users nếu chưa có
         await _userRepo.createUserIfNeeded(user!.uid, user!.email ?? '');
+        // Load avatar từ Firestore
+        await _loadAvatar();
+      } else {
+        _avatarBase64 = null;
+        _avatarBytes = null;
       }
       isLoading = false;
       notifyListeners();
     });
+  }
+
+  /// Load ảnh đại diện từ Firestore
+  Future<void> _loadAvatar() async {
+    try {
+      final base64 = await _userRepo.getAvatar(user!.uid);
+      if (base64 != null && base64.isNotEmpty) {
+        _avatarBase64 = base64;
+        _avatarBytes = base64Decode(base64);
+      }
+    } catch (e) {
+      debugPrint('Lỗi load avatar: $e');
+    }
   }
 
   /// UID của user hiện tại — dùng để lưu review trên Firestore
@@ -100,18 +132,12 @@ class AuthProvider extends ChangeNotifier {
         await user!.updateDisplayName(displayName.trim());
       }
 
-      // Cập nhật photoURL
-      if (photoUrl != null && photoUrl.trim().isNotEmpty) {
-        await user!.updatePhotoURL(photoUrl.trim());
-      }
-
       // Đổi mật khẩu
       if (newPassword != null && newPassword.trim().isNotEmpty) {
         await user!.updatePassword(newPassword.trim());
       }
 
-      // Reload để lấy thông tin mới nhất
-      await user!.reload();
+      // Không gọi reload() để tránh ghi đè dữ liệu cục bộ bằng dữ liệu cũ từ server
       user = _auth.currentUser;
       notifyListeners();
       return true;
@@ -131,13 +157,15 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _avatarBase64 = null;
+    _avatarBytes = null;
     await _auth.signOut();
   }
 
   /// Tiện ích: lấy displayName
   String get displayName => user?.displayName ?? '';
 
-  /// Tiện ích: lấy photoUrl
+  /// Tiện ích: lấy photoUrl (giữ lại cho tương thích)
   String get photoUrl => user?.photoURL ?? '';
 
   /// Tên gợi ý từ email (trước dấu @), viết hoa chữ đầu
@@ -159,7 +187,7 @@ class AuthProvider extends ChangeNotifier {
     return words.join(' ');
   }
 
-  /// Upload ảnh đại diện từ bytes và cập nhật photoURL trên Firebase Auth
+  /// Upload ảnh đại diện — lưu base64 vào Firestore (không cần Storage)
   Future<bool> updatePhotoFromBytes(Uint8List bytes, String fileName) async {
     try {
       error = null;
@@ -169,13 +197,15 @@ class AuthProvider extends ChangeNotifier {
         return false;
       }
 
-      final ref = _storage.ref('avatars/${user!.uid}/$fileName');
-      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
-      final url = await ref.getDownloadURL();
+      // Chuyển bytes thành base64 string
+      final base64String = base64Encode(bytes);
 
-      await user!.updatePhotoURL(url);
-      await user!.reload();
-      user = _auth.currentUser;
+      // Lưu vào Firestore document users/{uid}
+      await _userRepo.saveAvatar(user!.uid, base64String);
+
+      // Cập nhật local state
+      _avatarBase64 = base64String;
+      _avatarBytes = bytes;
       notifyListeners();
       return true;
     } catch (e) {

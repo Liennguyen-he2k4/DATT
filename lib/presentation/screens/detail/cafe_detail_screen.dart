@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -56,7 +57,6 @@ class _CafeDetailScreenState extends State<CafeDetailScreen> {
   @override
   void initState() {
     super.initState();
-    // Fetch reviews khi vào màn hình
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ReviewProvider>().fetchReviewsForCafe(widget.cafe.id);
     });
@@ -79,10 +79,6 @@ class _CafeDetailScreenState extends State<CafeDetailScreen> {
         builder: (_) => WriteReviewScreen(cafe: widget.cafe),
       ),
     );
-
-    // Review đã được thêm trực tiếp vào _reviews trong submitReview,
-    // KHÔNG gọi fetchReviewsForCafe ở đây vì Firestore query có thể
-    // trả về rỗng (do security rules) và ghi đè mất review vừa thêm.
   }
 
   @override
@@ -694,27 +690,52 @@ class _ReviewCard extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 itemCount: (review.imageUrls as List).length,
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    (review.imageUrls as List)[i] as String,
-                    width: 80,
-                    height: 80,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 80,
-                      height: 80,
-                      color: CafeDetailScreen.surfaceVariant,
-                      child: const Icon(Icons.broken_image),
-                    ),
-                  ),
-                ),
+                itemBuilder: (_, i) {
+                  final imageData = (review.imageUrls as List)[i] as String;
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: _buildReviewImage(imageData),
+                  );
+                },
               ),
             ),
           ],
         ],
       ),
     );
+  }
+
+  Widget _buildReviewImage(String imageData) {
+    if (imageData.startsWith('http')) {
+      return Image.network(
+        imageData,
+        width: 80,
+        height: 80,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          width: 80,
+          height: 80,
+          color: CafeDetailScreen.surfaceVariant,
+          child: const Icon(Icons.broken_image),
+        ),
+      );
+    }
+    try {
+      final bytes = base64Decode(imageData);
+      return Image.memory(
+        bytes,
+        width: 80,
+        height: 80,
+        fit: BoxFit.cover,
+      );
+    } catch (_) {
+      return Container(
+        width: 80,
+        height: 80,
+        color: CafeDetailScreen.surfaceVariant,
+        child: const Icon(Icons.broken_image),
+      );
+    }
   }
 
   String _formatDate(DateTime dt) {

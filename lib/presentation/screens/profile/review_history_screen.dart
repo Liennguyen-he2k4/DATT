@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
@@ -194,27 +195,52 @@ class _HistoryReviewCard extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 itemCount: review.imageUrls.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    review.imageUrls[i],
-                    width: 80,
-                    height: 80,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 80,
-                      height: 80,
-                      color: _surfaceVariant,
-                      child: const Icon(Icons.broken_image),
-                    ),
-                  ),
-                ),
+                itemBuilder: (_, i) {
+                  final imageData = review.imageUrls[i];
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: _buildImage(imageData),
+                  );
+                },
               ),
             ),
           ],
         ],
       ),
     );
+  }
+
+  Widget _buildImage(String imageData) {
+    if (imageData.startsWith('http')) {
+      return Image.network(
+        imageData,
+        width: 80,
+        height: 80,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          width: 80,
+          height: 80,
+          color: _surfaceVariant,
+          child: const Icon(Icons.broken_image),
+        ),
+      );
+    }
+    try {
+      final bytes = base64Decode(imageData);
+      return Image.memory(
+        bytes,
+        width: 80,
+        height: 80,
+        fit: BoxFit.cover,
+      );
+    } catch (_) {
+      return Container(
+        width: 80,
+        height: 80,
+        color: _surfaceVariant,
+        child: const Icon(Icons.broken_image),
+      );
+    }
   }
 
   String _formatDate(DateTime dt) {
